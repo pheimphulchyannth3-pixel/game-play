@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fox Dash 3D</title>
+    <!-- Google Fonts: Fredoka & Kanit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Kanit:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js from CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        /* Reset and prevent mobile scrolling/selection */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #7dd3fc; /* Sky blue fallback */
+            font-family: 'Fredoka', 'Kanit', sans-serif;
+            touch-action: none; /* Prevent swipe to scroll */
+            user-select: none; /* Prevent text selection */
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay Layer */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks/touches pass through to canvas when needed */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        /* HUD (Heads-Up Display) */
+        #hud {
+            display: none;
+            width: 100%;
+            padding: 20px;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .hud-badge {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 3px solid #ffffff;
+            border-radius: 24px;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+            color: #1e293b;
+            font-weight: 700;
+            font-size: 1.4rem;
+            transition: transform 0.15s ease;
+        }
+
+        .hud-badge.pop {
+            transform: scale(1.18);
+        }
+
+        .hud-icon {
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+
+        .coin-text { color: #d97706; }
+        .dist-text { color: #0284c7; }
+
+        /* Mute button */
+        #mute-btn {
+            pointer-events: auto;
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.8);
+            border: 3px solid #fff;
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            cursor: pointer;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1);
+            transition: transform 0.15s, background 0.2s;
+            z-index: 20;
+        }
+
+        #mute-btn:active {
+            transform: translateX(-50%) scale(0.9);
+        }
+
+        /* Start Screen Overlay */
+        .screen-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            padding: 20px;
+            text-align: center;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+
+        #start-screen {
+            background: radial-gradient(circle at center, rgba(255, 255, 255, 0.15) 0%, rgba(14, 165, 233, 0.25) 100%);
+        }
+
+        #game-over-screen {
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        #game-over-screen.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .hidden {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+        }
+
+        /* Game Title */
+        .game-title {
+            font-size: clamp(3rem, 9vw, 5.2rem);
+            font-weight: 700;
+            color: #ff7722;
+            text-shadow:
+                0 6px 0 #c2410c,
+                0 12px 24px rgba(0, 0, 0, 0.25),
+                -3px -3px 0 #fff,
+                3px -3px 0 #fff,
+                -3px 3px 0 #fff,
+                3px 3px 0 #fff;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+            animation: floatTitle 2.8s ease-in-out infinite;
+        }
+
+        .game-subtitle {
+            font-size: clamp(1rem, 3.2vw, 1.35rem);
+            color: #ffffff;
+            font-weight: 600;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            margin-bottom: 32px;
+            background: rgba(14, 165, 233, 0.55);
+            padding: 6px 18px;
+            border-radius: 99px;
+            border: 2px solid rgba(255, 255, 255, 0.6);
+        }
+
+        @keyframes floatTitle {
+            0%, 100% { transform: translateY(0px) rotate(-1deg); }
+            50% { transform: translateY(-10px) rotate(1deg); }
+        }
+
+        /* Game Over Card */
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            border: 5px solid #ffffff;
+            border-radius: 32px;
+            padding: 32px 40px;
+            max-width: 380px;
+            width: 100%;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+            animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.75); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .card h2 {
+            font-size: 2.5rem;
+            color: #ef4444;
+            text-shadow: 0 3px 0 #fecaca;
+            margin-bottom: 20px;
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 28px;
+        }
+
+        .stat-box {
+            background: #f1f5f9;
+            border-radius: 20px;
+            padding: 14px 10px;
+            border: 2px solid #e2e8f0;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            color: #64748b;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-size: 1.65rem;
+            font-weight: 700;
+        }
+
+        /* Play & Play Again Buttons */
+        .btn-primary {
+            background: linear-gradient(180deg, #ff9933 0%, #f97316 100%);
+            color: #ffffff;
+            font-family: 'Fredoka', 'Kanit', sans-serif;
+            font-size: 1.7rem;
+            font-weight: 700;
+            padding: 16px 48px;
+            border: 4px solid #ffffff;
+            border-radius: 999px;
+            cursor: pointer;
+            box-shadow: 0 8px 0 #c2410c, 0 15px 25px rgba(0, 0, 0, 0.25);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.2s;
+            letter-spacing: 1px;
+        }
+
+        .btn-primary:hover {
+            filter: brightness(1.06);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 0 #c2410c, 0 18px 30px rgba(0, 0, 0, 0.28);
+        }
+
+        .btn-primary:active {
+            transform: translateY(6px);
+            box-shadow: 0 2px 0 #c2410c, 0 5px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Controls Hint */
+        .controls-hint {
+            margin-top: 26px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .hint-pill {
+            background: rgba(255, 255, 255, 0.85);
+            color: #334155;
+            font-size: 0.9rem;
+            font-weight: 600;
+            padding: 6px 14px;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 480px) {
+            #hud { padding: 14px; }
+            .hud-badge {
+                padding: 8px 14px;
+                font-size: 1.15rem;
+                border-radius: 18px;
+            }
+            #mute-btn {
+                width: 42px;
+                height: 42px;
+                top: 14px;
+                font-size: 1.1rem;
+            }
+            .card {
+                padding: 24px 24px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- Audio Mute Toggle -->
+        <button id="mute-btn" title="เปิด/ปิดเสียง" aria-label="Toggle Sound">🔊</button>
+
+        <!-- UI Layer -->
+        <div class="ui-layer">
+            <!-- In-Game HUD -->
+            <div id="hud">
+                <div class="hud-badge" id="coin-badge">
+                    <span class="hud-icon">🪙</span>
+                    <span class="coin-text" id="hud-coins">0</span>
+                </div>
+                <div class="hud-badge">
+                    <span class="hud-icon">📏</span>
+                    <span class="dist-text"><span id="hud-distance">0</span> m</span>
+                </div>
+            </div>
+
+            <!-- Start Screen -->
+            <div id="start-screen" class="screen-overlay">
+                <h1 class="game-title">FOX DASH</h1>
+                <div class="game-subtitle">วิ่งผจญภัยกับเจ้าจิ้งจอกน้อย!</div>
+                <button id="play-btn" class="btn-primary">PLAY ▶</button>
+                <div class="controls-hint">
+                    <div class="hint-pill">⬅️ ➡️ / A D : เปลี่ยนเลน</div>
+                    <div class="hint-pill">⬆️ / Space : กระโดด</div>
+                    <div class="hint-pill">📱 ปัดจอซ้าย-ขวา-ขึ้น</div>
+                </div>
+            </div>
+
+            <!-- Game Over Screen -->
+            <div id="game-over-screen" class="screen-overlay">
+                <div class="card">
+                    <h2>GAME OVER</h2>
+                    <div class="stat-grid">
+                        <div class="stat-box">
+                            <div class="stat-label">เหรียญที่ได้</div>
+                            <div class="stat-value coin-text">🪙 <span id="final-coins">0</span></div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">ระยะทาง</div>
+                            <div class="stat-value dist-text"><span id="final-distance">0</span> m</div>
+                        </div>
+                    </div>
+                    <button id="restart-btn" class="btn-primary" style="width: 100%; padding: 14px 24px; font-size: 1.45rem;">PLAY AGAIN ↻</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =========================================
+         * 1. WEB AUDIO API SOUND MANAGER
+         * =========================================
+         * สร้างเสียงเอฟเฟกต์น่ารักๆ แบบไม่ใช้ไฟล์เสียงภายนอก
+         */
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playJump() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(240, now);
+                osc.frequency.exponentialRampToValueAtTime(580, now + 0.14);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            }
+
+            playCoin() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                // Two-note cheerful chime
+                [987.77, 1318.51].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    const start = now + i * 0.06;
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.15, start);
+                    gain.gain.exponentialRampToValueAtTime(0.01, start + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.2);
+                });
+            }
+
+            playLaneSwitch() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(220, now + 0.06);
+                gain.gain.setValueAtTime(0.06, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.07);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.07);
+            }
+
+            playCrash() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(42, now + 0.35);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.38);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+        }
+
+        const sound = new SoundManager();
+
+        /**
+         * =========================================
+         * 2. GLOBAL GAME CONFIGURATION & STATE
+         * =========================================
+         */
+        const CONFIG = {
+            laneWidth: 2.6,          // ระยะห่างระหว่างเลน
+            lanes: [-2.6, 0, 2.6],   // ตำแหน่ง X ของ 3 เลน (ซ้าย, กลาง, ขวา)
+            trackWidth: 9.2,         // ความกว้างถนน
+            segmentLength: 24,       // ความยาวของพื้น 1 ชิ้น
+            visibleSegments: 9,      // จำนวนชิ้นถนนที่สร้างไว้ล่วงหน้า
+            baseSpeed: 18,           // ความเร็วเริ่มต้น
+            maxSpeed: 42,            // ความเร็วสูงสุด
+            speedIncrease: 0.45,     // อัตราเร่งต่อวินาที
+            gravity: -46,            // แรงโน้มถ่วง
+            jumpForce: 16.5,         // แรงกระโดด
+        };
+
+        let gameState = 'MENU'; // 'MENU', 'PLAYING', 'GAMEOVER'
+        let currentLane = 1;    // 0: Left, 1: Center, 2: Right
+        let targetX = 0;
+        let currentSpeed = CONFIG.baseSpeed;
+        let distance = 0;
+        let coins = 0;
+        let runCycle = 0;
+        let playerVelY = 0;
+        let isGrounded = true;
+        let screenShake = 0;
+
+        // DOM Elements
+        const container = document.getElementById('game-container');
+        const hudEl = document.getElementById('hud');
+        const hudCoins = document.getElementById('hud-coins');
+        const hudDistance = document.getElementById('hud-distance');
+        const coinBadge = document.getElementById('coin-badge');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalCoins = document.getElementById('final-coins');
+        const finalDistance = document.getElementById('final-distance');
+        const playBtn = document.getElementById('play-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const muteBtn = document.getElementById('mute-btn');
+
+        /**
+         * =========================================
+         * 3. THREE.JS SCENE SETUP
+         * =========================================
+         */
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#7dd3fc'); // ท้องฟ้าสีฟ้าสดใส
+        scene.fog = new THREE.Fog('#bae6fd', 45, 135);  // หมอกสีฟ้าอ่อนเพื่อให้ฉากไกลเนียนตา
+
+        const camera = new THREE.PerspectiveCamera(
+            60,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            200
+        );
+        camera.position.set(0, 6.2, 10.5);
+        camera.lookAt(0, 1.5, -8);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // จำกัดเพื่อความลื่นบนมือถือ
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight('#ffffff', '#4ade80', 0.85);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight('#fff7ed', 0.9);
+        dirLight.position.set(18, 30, 15);
+        dirLight.castShadow = true;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 90;
+        const d = 28;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        scene.add(dirLight);
+
+        /**
+         * =========================================
+         * 4. PROCEDURAL TEXTURES & SHARED MATERIALS
+         * =========================================
+         */
+        // สร้างลายตารางสีน้ำตาลตัดสลับ (Checkerboard texture) ด้วย Canvas
+        function createCheckerboardTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            const c1 = '#c68b59'; // น้ำตาลอ่อน
+            const c2 = '#a4683a'; // น้ำตาลเข้ม
+            const size = 64; // 4x4 squares
+
+            for (let y = 0; y < 4; y++) {
+                for (let x = 0; x < 4; x++) {
+                    ctx.fillStyle = (x + y) % 2 === 0 ? c1 : c2;
+                    ctx.fillRect(x * size, y * size, size, size);
+                }
+            }
+
+            // เส้นขอบเลนบางๆ เพื่อช่วยให้กะระยะง่ายขึ้น
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.fillRect(82, 0, 4, 256);
+            ctx.fillRect(170, 0, 4, 256);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 2);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        const roadMaterial = new THREE.MeshStandardMaterial({
+            map: createCheckerboardTexture(),
+            roughness: 0.9,
+        });
+
+        const grassMaterial = new THREE.MeshStandardMaterial({
+            color: '#4ade80',
+            roughness: 0.95,
+            flatShading: true,
+        });
+
+        const curbMaterial = new THREE.MeshStandardMaterial({
+            color: '#f5f5f4',
+            roughness: 0.7,
+        });
+
+        const treeTrunkMat = new THREE.MeshStandardMaterial({ color: '#78350f', flatShading: true });
+        const treeLeafMat1 = new THREE.MeshStandardMaterial({ color: '#16a34a', flatShading: true });
+        const treeLeafMat2 = new THREE.MeshStandardMaterial({ color: '#22c55e', flatShading: true });
+        const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
+        const coinMat = new THREE.MeshStandardMaterial({
+            color: '#facc15',
+            emissive: '#d97706',
+            emissiveIntensity: 0.25,
+            metalness: 0.65,
+            roughness: 0.25,
+        });
+        const spikeBaseMat = new THREE.MeshStandardMaterial({ color: '#475569', flatShading: true });
+        const spikeTipMat = new THREE.MeshStandardMaterial({ color: '#ef4444', flatShading: true });
+        const logMat = new THREE.MeshStandardMaterial({ color: '#7c2d12', flatShading: true });
+
+        /**
+         * =========================================
+         * 5. BUILD THE CUTE LOW-POLY ORANGE FOX
+         * =========================================
+         */
+        function createFox() {
+            const fox = new THREE.Group();
+
+            const orangeMat = new THREE.MeshStandardMaterial({ color: '#ff7b29', flatShading: true });
+            const whiteMat = new THREE.MeshStandardMaterial({ color: '#fff8f0', flatShading: true });
+            const darkMat = new THREE.MeshStandardMaterial({ color: '#1e293b', flatShading: true });
+
+            // Body wrapper (for bouncing / tilting animation)
+            const bodyGroup = new THREE.Group();
+            fox.add(bodyGroup);
+
+            // Torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 1.45), orangeMat);
+            torso.position.set(0, 0.95, 0);
+            torso.castShadow = true;
+            bodyGroup.add(torso);
+
+            // White chest fluff
+            const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.35), whiteMat);
+            chest.position.set(0, 0.88, -0.68);
+            bodyGroup.add(chest);
+
+            // Head Group
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 1.5, -0.65);
+            bodyGroup.add(headGroup);
+
+            // Head base
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.82, 0.92), orangeMat);
+            head.castShadow = true;
+            headGroup.add(head);
+
+            // White cheeks
+            const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.72), whiteMat);
+            cheekL.position.set(-0.42, -0.18, -0.1);
+            headGroup.add(cheekL);
+
+            const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.72), whiteMat);
+            cheekR.position.set(0.42, -0.18, -0.1);
+            headGroup.add(cheekR);
+
+            // Snout (white)
+            const snout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.48), whiteMat);
+            snout.position.set(0, -0.16, -0.58);
+            headGroup.add(snout);
+
+            // Cute black nose
+            const nose = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.14), darkMat);
+            nose.position.set(0, -0.05, -0.82);
+            headGroup.add(nose);
+
+            // Eyes
+            const eyeGeo = new THREE.BoxGeometry(0.14, 0.16, 0.08);
+            const eyeL = new THREE.Mesh(eyeGeo, darkMat);
+            eyeL.position.set(-0.28, 0.1, -0.46);
+            headGroup.add(eyeL);
+
+            const eyeR = new THREE.Mesh(eyeGeo, darkMat);
+            eyeR.position.set(0.28, 0.1, -0.46);
+            headGroup.add(eyeR);
+
+            // Pointy Ears
+            const earGeo = new THREE.ConeGeometry(0.22, 0.55, 4);
+            const earL = new THREE.Mesh(earGeo, orangeMat);
+            earL.position.set(-0.34, 0.6, 0.05);
+            earL.rotation.set(-0.1, 0, 0.25);
+            earL.castShadow = true;
+            headGroup.add(earL);
+
+            const earR = new THREE.Mesh(earGeo, orangeMat);
+            earR.position.set(0.34, 0.6, 0.05);
+            earR.rotation.set(-0.1, 0, -0.25);
+            earR.castShadow = true;
+            headGroup.add(earR);
+
+            // Inner ear tips (dark)
+            const earTipGeo = new THREE.ConeGeometry(0.11, 0.26, 4);
+            const earTipL = new THREE.Mesh(earTipGeo, darkMat);
+            earTipL.position.set(0, 0.18, 0);
+            earL.add(earTipL);
+
+            const earTipR = new THREE.Mesh(earTipGeo, darkMat);
+            earTipR.position.set(0, 0.18, 0);
+            earR.add(earTipR);
+
+            // Fluffy Tail with white tip
+            const tailGroup = new THREE.Group();
+            tailGroup.position.set(0, 1.05, 0.72);
+            bodyGroup.add(tailGroup);
+
+            const tailMain = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 1.05), orangeMat);
+            tailMain.position.set(0, 0.1, 0.48);
+            tailMain.rotation.x = 0.25;
+            tailMain.castShadow = true;
+            tailGroup.add(tailMain);
+
+            const tailTip = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.46), whiteMat);
+            tailTip.position.set(0, 0.25, 1.05);
+            tailTip.rotation.x = 0.25;
+            tailGroup.add(tailTip);
+
+            // 4 Legs (with pivots at top for natural swinging)
+            const legs = [];
+            const legPositions = [
+                [-0.32, 0.62, -0.48], // Front Left
+                [0.32, 0.62, -0.48],  // Front Right
+                [-0.32, 0.62, 0.48],  // Back Left
+                [0.32, 0.62, 0.48],   // Back Right
+            ];
+
+            const legGeo = new THREE.BoxGeometry(0.24, 0.62, 0.24);
+            const pawGeo = new THREE.BoxGeometry(0.26, 0.16, 0.28);
+
+            legPositions.forEach((pos) => {
+                const pivot = new THREE.Group();
+                pivot.position.set(pos[0], pos[1], pos[2]);
+
+                const legMesh = new THREE.Mesh(legGeo, orangeMat);
+                legMesh.position.y = -0.31;
+                legMesh.castShadow = true;
+                pivot.add(legMesh);
+
+                const paw = new THREE.Mesh(pawGeo, darkMat);
+                paw.position.set(0, -0.58, -0.02);
+                pivot.add(paw);
+
+                bodyGroup.add(pivot);
+                legs.push(pivot);
+            });
+
+            return {
+                root: fox,
+                bodyGroup,
+                headGroup,
+                tailGroup,
+                legs,
+            };
+        }
+
+        const fox = createFox();
+        scene.add(fox.root);
+
+        /**
+         * =========================================
+         * 6. ENVIRONMENT, OBSTACLES & COINS (RECYCLING)
+         * =========================================
+         */
+        const segments = [];
+        const clouds = [];
+        const particles = [];
+
+        function createLowPolyTree() {
+            const tree = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.8, 0.65), treeTrunkMat);
+            trunk.position.y = 0.9;
+            trunk.castShadow = true;
+            tree.add(trunk);
+
+            const foliage1 = new THREE.Mesh(new THREE.ConeGeometry(1.85, 3.0, 6), treeLeafMat1);
+            foliage1.position.y = 2.9;
+            foliage1.castShadow = true;
+            tree.add(foliage1);
+
+            const foliage2 = new THREE.Mesh(new THREE.ConeGeometry(1.35, 2.4, 6), treeLeafMat2);
+            foliage2.position.y = 4.4;
+            foliage2.castShadow = true;
+            tree.add(foliage2);
+
+            const scale = 0.75 + Math.random() * 0.65;
+            tree.scale.set(scale, scale, scale);
+            return tree;
+        }
+
+        function createCloud() {
+            const cloud = new THREE.Group();
+            const puffs = 3 + Math.floor(Math.random() * 3);
+            for (let i = 0; i < puffs; i++) {
+                const size = 1.6 + Math.random() * 1.4;
+                const puff = new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.75, size * 0.8), cloudMat);
+                puff.position.set((i - puffs / 2) * 1.5, Math.random() * 0.6, (Math.random() - 0.5) * 0.8);
+                cloud.add(puff);
+            }
+            return cloud;
+        }
+
+        // สร้างก้อนเมฆลอยบนท้องฟ้า
+        for (let i = 0; i < 12; i++) {
+            const cloud = createCloud();
+            cloud.position.set(
+                (Math.random() - 0.5) * 90,
+                14 + Math.random() * 10,
+                -Math.random() * 140
+            );
+            scene.add(cloud);
+            clouds.push(cloud);
+        }
+
+        function createSpikeObstacle() {
+            const group = new THREE.Group();
+            const base = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.55, 1.4), spikeBaseMat);
+            base.position.y = 0.275;
+            base.castShadow = true;
+            base.receiveShadow = true;
+            group.add(base);
+
+            // 3 Spikes
+            for (let i = -1; i <= 1; i++) {
+                const spike = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.05, 4), spikeTipMat);
+                spike.position.set(i * 0.62, 0.95, 0);
+                spike.castShadow = true;
+                group.add(spike);
+            }
+            return group;
+        }
+
+        function createLogObstacle() {
+            const group = new THREE.Group();
+            const log = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.2, 7), logMat);
+            log.rotation.z = Math.PI / 2;
+            log.position.y = 0.55;
+            log.castShadow = true;
+            log.receiveShadow = true;
+            group.add(log);
+            return group;
+        }
+
+        function createCoinMesh() {
+            const group = new THREE.Group();
+            const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.16, 12), coinMat);
+            coin.rotation.x = Math.PI / 2;
+            coin.castShadow = true;
+            group.add(coin);
+            return group;
+        }
+
+        // สร้างเอฟเฟกต์ประกายสีทองตอนเก็บเหรียญ
+        const sparkGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+        const sparkMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
+        function spawnCoinParticles(pos) {
+            for (let i = 0; i < 6; i++) {
+                const spark = new THREE.Mesh(sparkGeo, sparkMat);
+                spark.position.copy(pos);
+                const angle = (Math.PI * 2 * i) / 6;
+                spark.userData = {
+                    vx: Math.cos(angle) * (4 + Math.random() * 2),
+                    vy: 4 + Math.random() * 4,
+                    vz: Math.sin(angle) * (4 + Math.random() * 2),
+                    life: 0.35,
+                };
+                scene.add(spark);
+                particles.push(spark);
+            }
+        }
+
+        // สร้างชิ้นส่วนถนน (Segment) 1 ชิ้น พร้อมต้นไม้ 2 ข้างทาง
+        function createSegment(zPos) {
+            const group = new THREE.Group();
+            group.position.z = zPos;
+
+            // Main checkerboard road
+            const road = new THREE.Mesh(
+                new THREE.PlaneGeometry(CONFIG.trackWidth, CONFIG.segmentLength),
+                roadMaterial
+            );
+            road.rotation.x = -Math.PI / 2;
+            road.receiveShadow = true;
+            group.add(road);
+
+            // White curbs
+            const curbGeo = new THREE.BoxGeometry(0.5, 0.25, CONFIG.segmentLength);
+            const curbL = new THREE.Mesh(curbGeo, curbMaterial);
+            curbL.position.set(-CONFIG.trackWidth / 2 - 0.25, 0.12, 0);
+            curbL.receiveShadow = true;
+            group.add(curbL);
+
+            const curbR = new THREE.Mesh(curbGeo, curbMaterial);
+            curbR.position.set(CONFIG.trackWidth / 2 + 0.25, 0.12, 0);
+            curbR.receiveShadow = true;
+            group.add(curbR);
+
+            // Grass fields on both sides
+            const grassGeo = new THREE.PlaneGeometry(45, CONFIG.segmentLength);
+            const grassL = new THREE.Mesh(grassGeo, grassMaterial);
+            grassL.rotation.x = -Math.PI / 2;
+            grassL.position.set(-CONFIG.trackWidth / 2 - 22.75, -0.02, 0);
+            grassL.receiveShadow = true;
+            group.add(grassL);
+
+            const grassR = new THREE.Mesh(grassGeo, grassMaterial);
+            grassR.rotation.x = -Math.PI / 2;
+            grassR.position.set(CONFIG.trackWidth / 2 + 22.75, -0.02, 0);
+            grassR.receiveShadow = true;
+            group.add(grassR);
+
+            // Low-poly trees on both sides
+            for (let side of [-1, 1]) {
+                const treeCount = 2 + Math.floor(Math.random() * 2);
+                for (let i = 0; i < treeCount; i++) {
+                    const tree = createLowPolyTree();
+                    tree.position.set(
+                        side * (CONFIG.trackWidth / 2 + 3.2 + Math.random() * 14),
+                        0,
+                        (Math.random() - 0.5) * CONFIG.segmentLength
+                    );
+                    group.add(tree);
+                }
+            }
+
+            // Container for dynamic obstacles & coins (cleared on recycle)
+            const dynamicGroup = new THREE.Group();
+            group.add(dynamicGroup);
+
+            scene.add(group);
+            return {
+                group,
+                dynamicGroup,
+                obstacles: [],
+                coins: [],
+            };
+        }
+
+        // สุ่มวางสิ่งกีดขวางและเหรียญบน segment
+        function populateSegment(seg, isSafeStart = false) {
+            // Clear old dynamic items
+            while (seg.dynamicGroup.children.length > 0) {
+                seg.dynamicGroup.remove(seg.dynamicGroup.children[0]);
+            }
+            seg.obstacles = [];
+            seg.coins = [];
+
+            if (isSafeStart) return;
+
+            // สุ่มเลนสำหรับสิ่งกีดขวาง (อย่างน้อยเหลือ 1 เลนให้วิ่งผ่านเสมอ)
+            const laneIndices = [0, 1, 2].sort(() => Math.random() - 0.5);
+            const obstacleCount = Math.random() < 0.4 ? 2 : 1;
+            const obstacleLanes = laneIndices.slice(0, obstacleCount);
+
+            obstacleLanes.forEach((laneIdx) => {
+                const isSpike = Math.random() < 0.6;
+                const obs = isSpike ? createSpikeObstacle() : createLogObstacle();
+                const zOffset = (Math.random() - 0.5) * 6;
+                obs.position.set(CONFIG.lanes[laneIdx], 0, zOffset);
+                seg.dynamicGroup.add(obs);
+                seg.obstacles.push({
+                    mesh: obs,
+                    lane: laneIdx,
+                    localZ: zOffset,
+                    height: isSpike ? 1.2 : 1.0,
+                });
+            });
+
+            // วางแถวเหรียญในเลนที่ว่าง
+            const freeLane = laneIndices[2];
+            if (Math.random() < 0.85) {
+                const coinCount = 3 + Math.floor(Math.random() * 2);
+                const startZ = -6;
+                for (let i = 0; i < coinCount; i++) {
+                    const coin = createCoinMesh();
+                    const zOff = startZ + i * 3.5;
+                    coin.position.set(CONFIG.lanes[freeLane], 1.15, zOff);
+                    seg.dynamicGroup.add(coin);
+                    seg.coins.push({
+                        mesh: coin,
+                        collected: false,
+                        lane: freeLane,
+                        localZ: zOff,
+                    });
+                }
+            }
+        }
+
+        function initWorld() {
+            // Clear existing segments if any
+            segments.forEach((s) => scene.remove(s.group));
+            segments.length = 0;
+
+            for (let i = 0; i < CONFIG.visibleSegments; i++) {
+                const zPos = 10 - i * CONFIG.segmentLength;
+                const seg = createSegment(zPos);
+                populateSegment(seg, i < 2); // 2 ชิ้นแรกไม่มีสิ่งกีดขวาง
+                segments.push(seg);
+            }
+        }
+
+        initWorld();
+
+        /**
+         * =========================================
+         * 7. INPUT CONTROLS (KEYBOARD + TOUCH SWIPE)
+         * =========================================
+         */
+        function moveLeft() {
+            if (gameState !== 'PLAYING') return;
+            if (currentLane > 0) {
+                currentLane--;
+                targetX = CONFIG.lanes[currentLane];
+                sound.playLaneSwitch();
+            }
+        }
+
+        function moveRight() {
+            if (gameState !== 'PLAYING') return;
+            if (currentLane < 2) {
+                currentLane++;
+                targetX = CONFIG.lanes[currentLane];
+                sound.playLaneSwitch();
+            }
+        }
+
+        function jump() {
+            if (gameState !== 'PLAYING') return;
+            if (isGrounded) {
+                playerVelY = CONFIG.jumpForce;
+                isGrounded = false;
+                sound.playJump();
+            }
+        }
+
+        // Keyboard
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveLeft();
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') moveRight();
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+                e.preventDefault();
+                jump();
+            }
+        });
+
+        // Touch / Swipe Controls
+        let touchStartX = 0;
+        let touchStartY = 0;
+        const SWIPE_THRESHOLD = 32;
+
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', (e) => {
+            if (gameState !== 'PLAYING' || e.changedTouches.length === 0) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (Math.abs(dx) > SWIPE_THRESHOLD) {
+                    if (dx > 0) moveRight();
+                    else moveLeft();
+                }
+            } else {
+                if (dy < -SWIPE_THRESHOLD) {
+                    jump();
+                }
+            }
+        }, { passive: true });
+
+        /**
+         * =========================================
+         * 8. GAME LIFECYCLE FUNCTIONS
+         * =========================================
+         */
+        function startGame() {
+            sound.init();
+            gameState = 'PLAYING';
+            currentLane = 1;
+            targetX = CONFIG.lanes[1];
+            fox.root.position.set(0, 0, 0);
+            fox.bodyGroup.rotation.set(0, 0, 0);
+            playerVelY = 0;
+            isGrounded = true;
+            currentSpeed = CONFIG.baseSpeed;
+            distance = 0;
+            coins = 0;
+            screenShake = 0;
+
+            hudCoins.textContent = '0';
+            hudDistance.textContent = '0';
+
+            initWorld();
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.remove('active');
+            hudEl.style.display = 'flex';
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            sound.playCrash();
+            screenShake = 0.65;
+
+            finalCoins.textContent = coins;
+            finalDistance.textContent = Math.floor(distance);
+
+            hudEl.style.display = 'none';
+            gameOverScreen.classList.add('active');
+        }
+
+        playBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        muteBtn.addEventListener('click', () => {
+            sound.init();
+            const isMuted = sound.toggleMute();
+            muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        /**
+         * =========================================
+         * 9. MAIN GAME LOOP
+         * =========================================
+         */
+        let lastTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05); // Cap delta time
+            lastTime = now;
+
+            // หมุนและเคลื่อนก้อนเมฆเบาๆ ตลอดเวลา
+            clouds.forEach((c) => {
+                c.position.z += (gameState === 'PLAYING' ? currentSpeed * 0.15 : 2) * dt;
+                if (c.position.z > 20) {
+                    c.position.z = -125 - Math.random() * 20;
+                    c.position.x = (Math.random() - 0.5) * 90;
+                }
+            });
+
+            // อัปเดต Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.userData.life -= dt;
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particles.splice(i, 1);
+                } else {
+                    p.position.x += p.userData.vx * dt;
+                    p.position.y += p.userData.vy * dt;
+                    p.position.z += p.userData.vz * dt;
+                    p.userData.vy -= 18 * dt;
+                    p.scale.setScalar(p.userData.life * 2.5);
+                }
+            }
+
+            if (gameState === 'MENU') {
+                // Idle animation on Menu screen
+                runCycle += dt * 4.5;
+                fox.bodyGroup.position.y = Math.abs(Math.sin(runCycle)) * 0.08;
+                fox.tailGroup.rotation.y = Math.sin(runCycle * 1.2) * 0.35;
+                fox.headGroup.rotation.y = Math.sin(runCycle * 0.5) * 0.12;
+                camera.position.x = Math.sin(now * 0.0005) * 1.2;
+                camera.lookAt(0, 1.5, -6);
+            } else if (gameState === 'PLAYING') {
+                // เพิ่มความเร็วขึ้นเรื่อยๆ
+                currentSpeed = Math.min(CONFIG.maxSpeed, currentSpeed + CONFIG.speedIncrease * dt);
+                distance += currentSpeed * dt * 0.6;
+                hudDistance.textContent = Math.floor(distance);
+
+                // เคลื่อนตัวละครซ้าย-ขวา (Lerp smooth) พร้อมเอียงตัวเล็กน้อย
+                const dx = targetX - fox.root.position.x;
+                fox.root.position.x += dx * Math.min(1, dt * 14);
+                fox.bodyGroup.rotation.z = -dx * 0.12;
+                fox.bodyGroup.rotation.y = -dx * 0.08;
+
+                // ระบบกระโดดและแรงโน้มถ่วง
+                if (!isGrounded || playerVelY > 0) {
+                    fox.root.position.y += playerVelY * dt;
+                    playerVelY += CONFIG.gravity * dt;
+                    if (fox.root.position.y <= 0) {
+                        fox.root.position.y = 0;
+                        playerVelY = 0;
+                        isGrounded = true;
+                    }
+                }
+
+                // อนิเมชั่นขยับขา หาง และลำตัวตอนวิ่ง
+                const animRate = currentSpeed * 0.58;
+                runCycle += dt * animRate;
+
+                if (isGrounded) {
+                    fox.bodyGroup.position.y = Math.abs(Math.sin(runCycle)) * 0.16;
+                    fox.bodyGroup.rotation.x = Math.sin(runCycle * 2) * 0.04;
+                    fox.legs[0].rotation.x = Math.sin(runCycle) * 0.9;
+                    fox.legs[1].rotation.x = -Math.sin(runCycle) * 0.9;
+                    fox.legs[2].rotation.x = -Math.sin(runCycle) * 0.9;
+                    fox.legs[3].rotation.x = Math.sin(runCycle) * 0.9;
+                } else {
+                    // ท่ากระโดดกลางอากาศ
+                    fox.legs[0].rotation.x = 0.65;
+                    fox.legs[1].rotation.x = 0.65;
+                    fox.legs[2].rotation.x = -0.65;
+                    fox.legs[3].rotation.x = -0.65;
+                    fox.bodyGroup.rotation.x = Math.max(-0.25, Math.min(0.25, -playerVelY * 0.018));
+                }
+                fox.tailGroup.rotation.y = Math.sin(runCycle * 0.8) * 0.3;
+
+                // Camera smoothly follows fox horizontally
+                camera.position.x += (fox.root.position.x * 0.45 - camera.position.x) * Math.min(1, dt * 7);
+                camera.lookAt(fox.root.position.x * 0.25, 1.5, -8);
+
+                // เลื่อนพื้นถนน (Infinite generation / Recycling)
+                let minZ = Infinity;
+                segments.forEach((seg) => {
+                    seg.group.position.z += currentSpeed * dt;
+                    if (seg.group.position.z < minZ) minZ = seg.group.position.z;
+
+                    // หมุนเหรียญทองและตรวจการชน
+                    seg.coins.forEach((coin) => {
+                        if (coin.collected) return;
+                        coin.mesh.rotation.y += dt * 3.5;
+
+                        const worldZ = seg.group.position.z + coin.localZ;
+                        const worldX = CONFIG.lanes[coin.lane];
+                        const distZ = Math.abs(worldZ - fox.root.position.z);
+                        const distX = Math.abs(worldX - fox.root.position.x);
+                        const distY = Math.abs(1.15 - (fox.root.position.y + 0.9));
+
+                        if (distZ < 1.35 && distX < 1.15 && distY < 1.45) {
+                            coin.collected = true;
+                            coin.mesh.visible = false;
+                            coins++;
+                            hudCoins.textContent = coins;
+                            sound.playCoin();
+
+                            // UI Pop effect
+                            coinBadge.classList.add('pop');
+                            setTimeout(() => coinBadge.classList.remove('pop'), 150);
+
+                            // Spawn 3D sparkle effect
+                            spawnCoinParticles(new THREE.Vector3(worldX, 1.15, worldZ));
+                        }
+                    });
+
+                    // ตรวจการชนสิ่งกีดขวาง
+                    seg.obstacles.forEach((obs) => {
+                        const worldZ = seg.group.position.z + obs.localZ;
+                        const worldX = CONFIG.lanes[obs.lane];
+                        const distZ = Math.abs(worldZ - fox.root.position.z);
+                        const distX = Math.abs(worldX - fox.root.position.x);
+
+                        // Hitbox ให้อภัยผู้เล่นเล็กน้อยเพื่อให้เล่นสนุก
+                        if (distZ < 0.85 && distX < 0.95 && fox.root.position.y < obs.height - 0.15) {
+                            triggerGameOver();
+                        }
+                    });
+                });
+
+                // รีไซเคิลชิ้นถนนที่เลยกล้องไปข้างหลัง
+                segments.forEach((seg) => {
+                    if (seg.group.position.z > CONFIG.segmentLength + 12) {
+                        seg.group.position.z = minZ - CONFIG.segmentLength;
+                        minZ = seg.group.position.z;
+                        populateSegment(seg, false);
+                    }
+                });
+            }
+
+            // Screen shake effect on Game Over
+            if (screenShake > 0) {
+                camera.position.x += (Math.random() - 0.5) * screenShake;
+                camera.position.y = 6.2 + (Math.random() - 0.5) * screenShake;
+                screenShake = Math.max(0, screenShake - dt * 2.2);
+            } else if (gameState === 'GAMEOVER') {
+                camera.position.y = 6.2;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Responsive Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        });
+
+        // Start animation loop on window load
+        window.onload = function () {
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
